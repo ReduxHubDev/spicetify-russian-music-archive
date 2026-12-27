@@ -11,7 +11,7 @@
   }
   const { Player, LocalStorage: store } = Spicetify;
   const vol = Spicetify.Platform.PlaybackAPI;
-  // Прямой адрес и вход через Cloudflare: VPN не всегда доходит до первого, а в России рвётся второй. Первым идёт ответивший.
+  // Прямой адрес и вход через Cloudflare: VPN не всегда доходит до первого, а в России рвётся второй. Берём тот, что работает.
   const SERVERS = { main: 'https://api.russianmusicarchive.xyz/v1', global: 'https://api-g.russianmusicarchive.xyz/v1' };
   const conf = {
     all: store.get('rma:all') !== '0',
@@ -21,8 +21,8 @@
   };
   const chosen = () => store.get('rma:api')?.split(',') || (conf.server === 'auto' ? Object.values(SERVERS) : [SERVERS[conf.server]]);
   let hosts = chosen();
-  const prefer = (h) => { hosts = [h, ...hosts.filter((x) => x !== h)]; };
-  const SECOND_MS = 1500;
+  let route = null;
+  const PROBE = 65536;
   // «Нормализация громкости» Spotify: цели для «Тихо», «Нормально», «Громко», LUFS.
   const TARGETS = [-19, -14, -11];
   const USUAL_LUFS = -10;
@@ -31,6 +31,15 @@
 
   const audio = new Audio();
   audio.preload = 'auto';
+  // В скрытом окне браузер не грузит звук, пока страница ни разу его не играла. Играем тишину, как только окно видно.
+  const SILENCE = `data:audio/wav;base64,UklGRi0HAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQkHAACA${'gICA'.repeat(600)}`;
+  function prime() {
+    if (document.hidden) return;
+    document.removeEventListener('visibilitychange', prime);
+    new Audio(SILENCE).play().catch(() => {});
+  }
+  document.addEventListener('visibilitychange', prime);
+  prime();
   let enabled = store.get('rma:on') !== '0';
   let run = 0;
   let active = false;
@@ -39,7 +48,7 @@
   let stalled = 0;
   let tried = null;
   const cache = new Map();
-  const RETRY_MS = 60000;
+  const RETRY_MS = 15000;
   const broken = new Map();
 
   // Громкость. Пока играет архив, Spotify заглушён, а ползунок и клавиши управляют нашим звуком.
@@ -121,6 +130,7 @@
     if (key === 'db') { if (active) loud(); return; }
     if (key === 'badge') return paint();
     hosts = chosen();
+    route = null;
     cache.clear();
     broken.clear();
     start();
@@ -178,17 +188,20 @@
 
   const get = (h, q) => fetch(`${h}/match?${q}`, { signal: AbortSignal.timeout(5000), credentials: 'omit' })
     .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-    .then((d) => ({ h, track: d.track }));
-  async function ask(q) {
-    const [one, two] = hosts;
-    const first = get(one, q);
-    if (!two) return (await first).track;
-    let got = false;
-    const second = Promise.race([first.then(() => { got = true; }), new Promise((r) => setTimeout(r, SECOND_MS))])
-      .catch(() => {}).then(() => (got ? first : get(two, q)));
-    const { h, track } = await Promise.any([first, second]);
-    prefer(h);
-    return track;
+    .then((d) => d.track);
+  // Спрашиваем оба адреса сразу, без таймеров: в скрытом окне они срабатывают раз в минуту.
+  const ask = (q) => Promise.any(hosts.map((h) => get(h, q)));
+  const probe = async (h, id) => {
+    const r = await fetch(`${h}/tracks/${id}/audio`, { headers: { Range: `bytes=0-${PROBE - 1}` }, signal: AbortSignal.timeout(START_MS), credentials: 'omit', cache: 'no-store' });
+    if (!r.ok || (await r.arrayBuffer()).byteLength < PROBE) throw new Error(`звук: HTTP ${r.status}`);
+    return h;
+  };
+  // Адрес для звука: первый, кто отдал 64 КБ. Оборванный Cloudflare в России столько не отдаёт. Помним до сбоя.
+  function routeFor(id) {
+    if (hosts.length === 1) return hosts[0];
+    const mine = route ||= Promise.any(hosts.map((h) => probe(h, id)));
+    mine.catch(() => { if (route === mine) route = null; });
+    return mine;
   }
 
   // Ответ «нет» помним до перезапуска, ошибку — нет.
@@ -202,7 +215,7 @@
       if (!artist || !title || !ms) return Promise.resolve(null);
       const q = new URLSearchParams({ artist: artist.slice(0, 300), title: title.slice(0, 300), duration: (ms / 1000).toFixed(1), ...(conf.all ? {} : { uncensored: '1' }) });
       cache.set(item.uri, ask(q)
-          .catch((e) => { cache.delete(item.uri); console.warn('[rma]', e.message); return null; }));
+          .catch((e) => { cache.delete(item.uri); broken.set(item.uri, Date.now()); console.warn('[rma]', e.message); return null; }));
     }
     return cache.get(item.uri);
   }
@@ -223,16 +236,15 @@
     if (!enabled || !item || !isLocal()) return;
     tried = item.uri;
     if (Date.now() - broken.get(item.uri) < RETRY_MS) return;
+    broken.delete(item.uri);
     const track = await find(item);
     if (mine !== run || !track) return;
     try {
-      for (const h of [...hosts]) {
-        audio.src = `${h}/tracks/${track.id}/audio`;
-        const ok = await ready().then(() => true, () => false);
-        if (mine !== run || !isLocal()) return;
-        if (ok) { prefer(h); break; }
-        if (h === hosts.at(-1)) throw new Error('audio');
-      }
+      const h = await routeFor(track.id);
+      if (mine !== run) return;
+      audio.src = `${h}/tracks/${track.id}/audio`;
+      await ready();
+      if (mine !== run || !isLocal()) return;
       level = await levelOf(track.loudness);
       if (mine !== run) return;
       audio.currentTime = Player.getProgress() / 1000;
@@ -251,7 +263,7 @@
   function giveUp(why) {
     console.warn('[rma] звук Spotify:', why);
     broken.set(Player.data?.item?.uri, Date.now());
-    prefer(hosts.at(-1));
+    route = null;
     stop();
   }
 
@@ -262,7 +274,9 @@
       return;
     }
     // Смены песни не было, но играть начали здесь: первый запуск или звук вернулся с телефона.
-    if (enabled && tried !== Player.data?.item?.uri && Player.isPlaying()) start();
+    // Или сбой сети прошёл: пробуем ещё раз.
+    const uri = Player.data?.item?.uri;
+    if (enabled && !active && Player.isPlaying() && (tried !== uri || Date.now() - broken.get(uri) >= RETRY_MS)) start();
     if (!active) return;
     const at = Player.getProgress() / 1000;
     if (!Player.isPlaying() || at >= audio.duration) { if (!audio.paused) audio.pause(); return; }
