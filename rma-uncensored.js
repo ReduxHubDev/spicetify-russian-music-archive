@@ -3,6 +3,9 @@
 // DESCRIPTION: Играет песни из russianmusicarchive.xyz вместо порезанных в Spotify
 // Описание и обновления: https://github.com/ReduxHubDev/spicetify-russian-music-archive
 (async function rmaUncensored() {
+  // Поставили и командой, и через Marketplace: работает одна копия.
+  if (window.rmaUncensored) return;
+  window.rmaUncensored = true;
   while (!(window.Spicetify?.Player?.origin && Spicetify.Platform?.PlaybackAPI && Spicetify.Playbar?.Button && Spicetify.LocalStorage && Spicetify.Menu?.Item && Spicetify.PopupModal)) {
     await new Promise((r) => setTimeout(r, 300));
   }

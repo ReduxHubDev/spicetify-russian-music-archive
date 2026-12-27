@@ -10,7 +10,7 @@
 
 ### Через Marketplace
 
-Откройте Marketplace в Spotify, найдите в разделе расширений «Russian Music Archive» и нажмите Install.
+Откройте Marketplace в Spotify, раздел «Расширения». Выберите сортировку «сначала новые» и введите в поиск «Russian Music»: поиск видит только уже загруженные карточки. Нажмите на карточку «Russian Music Archive» и установите.
 
 ### Командой
 
