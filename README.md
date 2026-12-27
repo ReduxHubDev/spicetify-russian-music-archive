@@ -4,33 +4,38 @@
 
 ![Окно настроек и кнопка «Из архива» в плеере](preview.png)
 
-## Установка
+Для телефона есть [версия для Android](https://github.com/ReduxHubDev/morphe-russian-music-archive).
 
-Нужен Spotify для компьютера с сайта spotify.com, не из Microsoft Store, и [установленный Spicetify](https://spicetify.app/docs/getting-started).
+## Установка по шагам
 
-### Через Marketplace
+Описано для Windows, займёт около 5 минут. Удалять Spotify не нужно, вход сохранится.
 
-Откройте Marketplace в Spotify, раздел «Расширения». Выберите сортировку «сначала новые» и введите в поиск «Russian Music»: поиск видит только уже загруженные карточки. Нажмите на карточку «Russian Music Archive» и установите.
+> **Важно.** Нужен Spotify [с сайта spotify.com](https://www.spotify.com/download/). Версия из Microsoft Store не подойдёт: удалите её и поставьте с сайта. Откройте Spotify и войдите в аккаунт.
 
-### Командой
+### 1. Откройте PowerShell
 
-Windows, PowerShell без прав администратора:
+Нажмите «Пуск», напишите **PowerShell** и нажмите Enter. Откроется окно с текстом. Запускать от имени администратора не нужно.
+
+### 2. Установите Spicetify
+
+Это бесплатная программа, которая добавляет в Spotify расширения. Скопируйте команду, вставьте в окно правой кнопкой мыши и нажмите Enter:
 
 ```powershell
-irm https://raw.githubusercontent.com/ReduxHubDev/spicetify-russian-music-archive/main/rma-uncensored.js -OutFile "$env:APPDATA\spicetify\Extensions\rma-uncensored.js"
-spicetify config extensions rma-uncensored.js
-spicetify apply
+iwr -useb https://raw.githubusercontent.com/spicetify/cli/main/install.ps1 | iex
 ```
 
-macOS и Linux:
+В конце спросят про **Marketplace**. Напишите `Y` и нажмите Enter. Spotify перезапустится.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/ReduxHubDev/spicetify-russian-music-archive/main/rma-uncensored.js -o ~/.config/spicetify/Extensions/rma-uncensored.js
-spicetify config extensions rma-uncensored.js
-spicetify apply
-```
+### 3. Поставьте расширение
 
-Для проверки включите «Девочка с каре» МУККА. Через пару секунд рядом с громкостью появится надпись «Из архива».
+1. В Spotify наверху появится значок корзины, это Marketplace. Откройте его.
+2. Зайдите в раздел «Расширения» (Extensions) и выберите сортировку «сначала новые».
+3. Напишите в поиске **Russian Music** и установите карточку «Russian Music Archive».
+4. Spotify попросит перезагрузку, согласитесь.
+
+### 4. Проверьте
+
+Включите «Девочка с каре» МУККА. Через пару секунд рядом с громкостью появится надпись **«Из архива»**.
 
 ## Как пользоваться
 
@@ -38,13 +43,41 @@ spicetify apply
 - Правый клик открывает настройки: какие песни подменять, громкость архива, сервер, надпись. Они есть и в меню профиля: «Русский музыкальный архив».
 - Подмена работает, когда звук идёт с этого компьютера. На телефоне и колонке играет обычный Spotify.
 
-## Обновить или удалить
+## Если не получилось
 
-Расширение из Marketplace обновляется само. Если ставили командой, повторите её.
+**Нет значка Marketplace или после обновления Spotify всё пропало.** Закройте Spotify, откройте PowerShell и выполните:
 
-Если расширение пропало после обновления Spotify, выполните `spicetify restore backup apply`.
+```powershell
+spicetify restore backup apply
+```
 
-Удалить: `spicetify config extensions rma-uncensored.js-`, затем `spicetify apply`.
+**Расширения нет в поиске.** Поиск видит только загруженные карточки. Поставьте сортировку «сначала новые» или пролистайте список ниже.
+
+**Играет обычная версия песни.** Такой песни может не быть в архиве. С VPN откройте настройки архива и выберите сервер «Глобальный».
+
+**Как обновить.** Расширение из Marketplace обновляется само.
+
+**Как удалить.** Откройте карточку в Marketplace и удалите её.
+
+## Установка командой, macOS и Linux
+
+Для тех, у кого Spicetify уже стоит и Marketplace не нужен. Windows:
+
+```powershell
+irm https://raw.githubusercontent.com/ReduxHubDev/spicetify-russian-music-archive/main/rma-uncensored.js -OutFile "$env:APPDATA\spicetify\Extensions\rma-uncensored.js"
+spicetify config extensions rma-uncensored.js
+spicetify apply
+```
+
+macOS и Linux (сам Spicetify ставится по [его инструкции](https://spicetify.app/docs/getting-started)):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ReduxHubDev/spicetify-russian-music-archive/main/rma-uncensored.js -o ~/.config/spicetify/Extensions/rma-uncensored.js
+spicetify config extensions rma-uncensored.js
+spicetify apply
+```
+
+Чтобы обновить, повторите команды. Чтобы удалить: `spicetify config extensions rma-uncensored.js-`, затем `spicetify apply`.
 
 ## Что отправляется
 
