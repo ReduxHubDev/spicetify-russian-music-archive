@@ -55,7 +55,7 @@ spicetify restore backup apply
 
 **Играет обычная версия песни.** Такой песни может не быть в архиве. С VPN откройте настройки архива и выберите сервер «Глобальный».
 
-**Как обновить.** Расширение из Marketplace обновляется само.
+**Как обновить.** Расширение обновляется само при запуске Spotify.
 
 **Как удалить.** Откройте карточку в Marketplace и удалите её.
 
@@ -77,7 +77,7 @@ spicetify config extensions rma-uncensored.js
 spicetify apply
 ```
 
-Чтобы обновить, повторите команды. Чтобы удалить: `spicetify config extensions rma-uncensored.js-`, затем `spicetify apply`.
+Обновляется тоже само. Если ставили до 31 декабря 2026 года, один раз повторите первую команду и `spicetify apply`. Чтобы удалить: `spicetify config extensions rma-uncensored.js-`, затем `spicetify apply`.
 
 ## Что отправляется
 
