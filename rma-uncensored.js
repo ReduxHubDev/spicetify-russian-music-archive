@@ -15,7 +15,6 @@
   const SERVERS = { main: 'https://api.russianmusicarchive.xyz/v1', global: 'https://api-g.russianmusicarchive.xyz/v1' };
   const conf = {
     all: store.get('rma:all') !== '0',
-    badge: store.get('rma:badge') !== '0',
     server: SERVERS[store.get('rma:server')] ? store.get('rma:server') : 'auto',
     db: Math.max(-6, Math.min(6, Number(store.get('rma:db')) || 0)),
   };
@@ -49,6 +48,7 @@
   let tried = null;
   const cache = new Map();
   const RETRY_MS = 15000;
+  const FRESH_MS = 600000;
   const broken = new Map();
 
   // Громкость. Пока играет архив, Spotify заглушён, а ползунок и клавиши управляют нашим звуком.
@@ -99,15 +99,8 @@
   }
 
   const button = new Spicetify.Playbar.Button('Русский музыкальный архив', '<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><path d="M1 2.5h14v3H1zm1 4h12V14H2zm3.5 2v1.5h5V8.5z"/></svg>', toggle);
-  const badge = document.createElement('span');
-  badge.textContent = 'Из архива';
-  badge.style.cssText = 'margin-inline-start:6px;font-size:12px;line-height:1;font-weight:600;white-space:nowrap';
-  button.element.style.cssText += ';width:auto!important;min-width:32px!important;max-width:none!important;aspect-ratio:auto!important;padding-inline:8px!important;flex-shrink:0;display:inline-flex!important;align-items:center;justify-content:center';
-  button.element.append(badge);
   function paint() {
-    button.active = active;
-    badge.style.display = active && conf.badge ? '' : 'none';
-    button.element.style.color = active ? 'var(--spice-button-active, #1ed760)' : '';
+    button.element.style.setProperty('color', active ? 'var(--spice-button, #1ed760)' : '', 'important');
     button.element.style.opacity = enabled ? '' : '0.45';
     const label = active ? 'Играет запись из архива. Нажмите, чтобы вернуть звук Spotify'
       : enabled ? 'Записи из архива: включено' : 'Записи из архива: выключено';
@@ -128,7 +121,6 @@
     conf[key] = value;
     store.set(`rma:${key}`, typeof value === 'boolean' ? (value ? '1' : '0') : String(value));
     if (key === 'db') { if (active) loud(); return; }
-    if (key === 'badge') return paint();
     hosts = chosen();
     route = null;
     cache.clear();
@@ -154,7 +146,6 @@
 <label><b>Какие песни</b><small>Все из архива или только проверенные на цензуру</small><select data-k="all"><option value="1">Все из архива</option><option value="0">Только без цензуры</option></select></label>
 <label><b>Громкость архива</b><small><output></output></small><input type="range" data-k="db" min="-6" max="6" step="1"></label>
 <label><b>Сервер</b><small>Глобальный идёт через Cloudflare, нужен за некоторыми VPN</small><select data-k="server"><option value="auto">Автоматически</option><option value="main">Основной</option><option value="global">Глобальный</option></select></label>
-<label><b>Надпись «Из архива»</b><small>Показывать рядом с кнопкой, когда играет запись архива</small><input type="checkbox" data-k="badge"></label>
 <a href="https://github.com/ReduxHubDev/spicetify-russian-music-archive">Гайд и обновления</a>`;
     const at = (k) => box.querySelector(`[data-k=${k}]`);
     const shown = () => { box.querySelector('output').textContent = conf.db ? `${conf.db > 0 ? '+' : '−'}${Math.abs(conf.db)} дБ` : 'Как в Spotify'; };
@@ -162,13 +153,11 @@
     at('all').value = conf.all ? '1' : '0';
     at('db').value = conf.db;
     at('server').value = conf.server;
-    at('badge').checked = conf.badge;
     shown();
     at('on').onchange = toggle;
     at('all').onchange = (e) => change('all', e.target.value === '1');
     at('db').oninput = (e) => { change('db', Number(e.target.value)); shown(); };
     at('server').onchange = (e) => change('server', e.target.value);
-    at('badge').onchange = (e) => change('badge', e.target.checked);
     Spicetify.PopupModal.display({ title: 'Русский музыкальный архив', content: box });
   }
   button.element.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); settings(); });
@@ -204,20 +193,20 @@
     return mine;
   }
 
-  // Ответ «нет» помним до перезапуска, ошибку — нет.
+  // Ответ помним 10 минут: архив пополняется, а Spotify не закрывают днями. Ошибку не помним.
   function find(item) {
     if (!/^spotify:track:/.test(item?.uri || '')) return Promise.resolve(null);
-    if (!cache.has(item.uri)) {
+    if (!(Date.now() - cache.get(item.uri)?.at < FRESH_MS)) {
       const m = item.metadata || {};
       const artist = [m.artist_name, ...Object.keys(m).filter((k) => /^artist_name:\d+$/.test(k)).map((k) => m[k])].filter(Boolean).join(', ');
       const ms = Number(m.duration) || item.duration?.milliseconds || 0;
       const title = m.title || item.name || '';
       if (!artist || !title || !ms) return Promise.resolve(null);
       const q = new URLSearchParams({ artist: artist.slice(0, 300), title: title.slice(0, 300), duration: (ms / 1000).toFixed(1), ...(conf.all ? {} : { uncensored: '1' }) });
-      cache.set(item.uri, ask(q)
-          .catch((e) => { cache.delete(item.uri); broken.set(item.uri, Date.now()); console.warn('[rma]', e.message); return null; }));
+      cache.set(item.uri, { at: Date.now(), track: ask(q)
+          .catch((e) => { cache.delete(item.uri); broken.set(item.uri, Date.now()); console.warn('[rma]', e.message); return null; }) });
     }
-    return cache.get(item.uri);
+    return cache.get(item.uri).track;
   }
 
   const ready = () => new Promise((ok, no) => {
